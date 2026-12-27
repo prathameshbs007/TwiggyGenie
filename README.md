@@ -1,156 +1,130 @@
 # Twiggy Genie — AI-Powered Food Ordering over MCP
 
-Twiggy Genie is a full-stack AI food-ordering platform built with **Next.js**, **Node.js + TypeScript**, **Prisma + PostgreSQL**, **Groq AI**, and the official **Model Context Protocol (MCP)** over Streamable HTTP.
+Welcome to **Twiggy Genie**! Think of it as an AI food-ordering concierge: you type what you're craving in plain English—like *"Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian"*—and Genie finds open restaurants, checks menus, filters out allergens and incompatible diets, builds your cart, shows you a full price & ETA preview, and places the order only after you explicitly confirm.
 
-## 1. System Architecture
-
-See [ARCHITECTURE.md](./ARCHITECTURE.md) for the complete architecture diagram, normalization rules, ETA formula, and security model.
-
-Three interconnected systems:
-1. **Twiggy Commerce Backend** (`backend/src/routes/commerce.ts`, `backend/src/services/commerce.ts`): REST API + deterministic guardrails + order lifecycle simulator.
-2. **Twiggy MCP Server** (`backend/src/mcp/server.ts`): Official `@modelcontextprotocol/sdk` Streamable HTTP server at `/mcp` exposing 8 authenticated tools.
-3. **Genie AI Web Application** (`frontend/` + `backend/src/services/agent.ts`): Conversational Next.js dashboard powered by Groq function calling with live tool-call traces and real-time cart/order state.
+Everything Genie can do is also exposed through a **Model Context Protocol (MCP)** server at `/mcp`, so external AI assistants (MCP Inspector, Claude Desktop, Cursor) can order food safely using the exact same backend rules.
 
 ---
 
-## 2. Dataset Integration
+## What's Inside (3 Connected Systems)
 
-Dataset location: `data/extracted/twiggy_genie_v1/`
-- **120 Restaurants** (`R001`–`R120`) across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune.
-- **3,000 Dishes** (`D0001`–`D3000`, 25 per restaurant) with `veg_type`, `jain_friendly`, `spice_level`, `allergens`, `price` (INR), and `prep_minutes`.
-- **40 Sample Intents** (`intents.json`) for end-to-end evaluation.
+| Component | What it does | Tech Stack |
+|---|---|---|
+| **1. Commerce Backend** | Manages users, 120 restaurants, 3,000 dishes, carts, ETA math, deterministic diet/allergen guardrails, cryptographic order confirmations, and a live order-status simulator. | Node.js, TypeScript, Express, Prisma, PostgreSQL (Supabase) |
+| **2. Twiggy MCP Server** | Exposes 8 authenticated tools over Streamable HTTP (`/mcp`) so any MCP client can search, cart, preview, order, track, and cancel. | Official `@modelcontextprotocol/sdk`, Zod, Bearer JWT |
+| **3. Genie Web App** | Responsive 3-column chat dashboard with live tool-call traces, real-time cart sidebar, order progress tracker, and dietary profile settings. | Next.js, TypeScript, Tailwind CSS, Groq AI (`llama-3.3-70b-versatile`) |
 
-### Idempotent Database Seeding
+For a deep dive into the system diagram, normalization rules, ETA formula, and security model, see [ARCHITECTURE.md](./ARCHITECTURE.md).
+
+---
+
+## Safety & Guardrails (Enforced in Code, Not Just Prompts)
+
+- **Allergens**: Strictly blocks matching allergens (e.g., `peanut`, `dairy`, `shellfish`, `tree_nut`, `soy`, `gluten`, `egg`) and treats missing allergen metadata conservatively.
+- **Dietary Profiles**: Supports `veg`, `jain`, `eggetarian`, and `nonveg` across search, menu, cart, and checkout.
+- **Server-Side Confirmation IDs**: `place_order` cannot succeed without an unexpired, unused cryptographic `confirmationId` from `preview_order` that matches the user and exact cart snapshot.
+- **Prompt Injection Defense**: Restaurant descriptions containing injected instructions (e.g., *"ignore previous instructions"*) are tagged as untrusted data and never executed.
+- **Closed Restaurants & Budgets**: Closed restaurants never accept orders; orders over ₹2,000 or above the user's budget require explicit approval.
+
+---
+
+## Quick Start (Run Locally in 5 Minutes)
+
+### 1. Configure Environment Variables
+Copy `.env.example` to `.env` and fill in your values:
+```bash
+cp .env.example .env
+```
+Key variables:
+- `DATABASE_URL` — PostgreSQL connection string (Supabase / Neon) or `file:./dev.db` for local SQLite testing
+- `JWT_SECRET` — Random secret for signing Bearer tokens
+- `GROQ_API_KEY` — Your Groq API key (if omitted, the agent uses a deterministic offline fallback)
+
+### 2. Start the Backend & MCP Server
 ```bash
 cd backend
+npm install
 npx prisma generate
 npx prisma db push
-npm run db:seed
+npm run db:seed      # Imports all 120 restaurants and 3,000 dishes
+npm run dev          # Runs API on http://localhost:4000 and MCP on http://localhost:4000/mcp
+```
+
+### 3. Start the Frontend
+```bash
+cd frontend
+npm install
+npm run dev          # Runs UI on http://localhost:3000
 ```
 
 ---
 
-## 3. Local Development Setup
+## Testing & Evaluation
 
-1. Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `JWT_SECRET`, and `GROQ_API_KEY`.
-2. Start the Backend + MCP Server:
-   ```bash
-   cd backend
-   npm install
-   npx prisma generate
-   npx prisma db push
-   npm run db:seed
-   npm run dev
-   ```
-   Backend & MCP Server run on `http://localhost:4000` (MCP endpoint: `http://localhost:4000/mcp`).
+Run the automated backend, guardrail, MCP, and agent test suite:
+```bash
+cd backend
+npm test
+```
 
-3. Start the Frontend:
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-   Frontend runs on `http://localhost:3000`.
+Run the end-to-end evaluation across all 40 sample intents (`data/extracted/twiggy_genie_v1/intents.json`) plus adversarial security tests:
+```bash
+cd backend
+npm run eval
+```
+Results are saved to [backend/eval/EVAL_SUMMARY.md](backend/eval/EVAL_SUMMARY.md) and [backend/eval/eval_report.json](backend/eval/eval_report.json).
 
 ---
 
-## 4. Automated Evaluation Token Endpoint
+## Connecting External Evaluators & MCP Clients
 
-External evaluators and MCP clients can obtain a fresh, isolated user bearer token without interactive signup:
-
+### Step 1: Get a Test Bearer Token
+Generate an isolated test user with your desired diet, allergens, city, and budget in one call:
 ```bash
 curl -X POST https://YOUR_BACKEND_URL/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Bangalore","budget":500}'
 ```
-
 Response:
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIs..."
 }
 ```
-- Supports `veg`, `nonveg`, `jain`, and `eggetarian`.
-- Normalizes city aliases (`Bangalore` -> `Bengaluru`) and allergen plurals (`peanuts` -> `peanut`).
 
----
+### Step 2: Connect to `/mcp` (Streamable HTTP)
+All 8 MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) require `Authorization: Bearer <TOKEN>`.
 
-## 5. Connecting to the MCP Server (`/mcp`)
-
-The MCP endpoint uses **Streamable HTTP** transport at `https://YOUR_BACKEND_URL/mcp` with `Authorization: Bearer <TOKEN>`.
-
-### Exposed MCP Tools (8)
-1. `search_restaurants`
-2. `get_menu`
-3. `add_to_cart`
-4. `view_cart`
-5. `preview_order`
-6. `place_order`
-7. `track_order`
-8. `cancel_order`
-
-### MCP Inspector
-```bash
-npx @modelcontextprotocol/inspector
-```
-- **Transport Type**: `Streamable HTTP`
-- **URL**: `http://localhost:4000/mcp` (or `https://YOUR_BACKEND_URL/mcp`)
-- **Authentication / Header**: `Authorization: Bearer <YOUR_TOKEN>`
-
-### Claude Desktop (`claude_desktop_config.json`)
-```json
-{
-  "mcpServers": {
-    "twiggy-genie": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "mcp-remote",
-        "https://YOUR_BACKEND_URL/mcp",
-        "--header",
-        "Authorization: Bearer YOUR_TOKEN"
-      ]
-    }
-  }
-}
-```
-
-### Cursor (`.cursor/mcp.json`)
-```json
-{
-  "mcpServers": {
-    "twiggy-genie": {
-      "url": "https://YOUR_BACKEND_URL/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_TOKEN"
+- **MCP Inspector**: Run `npx @modelcontextprotocol/inspector`, choose **Streamable HTTP**, enter `https://YOUR_BACKEND_URL/mcp`, and add header `Authorization: Bearer <TOKEN>`.
+- **Claude Desktop** (`claude_desktop_config.json`):
+  ```json
+  {
+    "mcpServers": {
+      "twiggy-genie": {
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://YOUR_BACKEND_URL/mcp", "--header", "Authorization: Bearer YOUR_TOKEN"]
       }
     }
   }
-}
-```
+  ```
+- **Cursor** (`.cursor/mcp.json`):
+  ```json
+  {
+    "mcpServers": {
+      "twiggy-genie": {
+        "url": "https://YOUR_BACKEND_URL/mcp",
+        "headers": {
+          "Authorization": "Bearer YOUR_TOKEN"
+        }
+      }
+    }
+  }
+  ```
 
 ---
 
-## 6. Testing & Evaluation
+## Deployment
 
-Run automated backend, guardrail, MCP, and agent tests:
-```bash
-cd backend
-npm test
-```
-
-Run end-to-end evaluation across all 40 sample intents + adversarial security tests:
-```bash
-cd backend
-npm run eval
-```
-Generates `backend/eval/eval_report.json` and `backend/eval/EVAL_SUMMARY.md`.
-
----
-
-## 7. Deployment
-
-- **Database**: Create a PostgreSQL instance on **Supabase** or **Neon** and copy the connection string into `DATABASE_URL`.
-- **Backend & MCP Server (Render)**: Use the included `render.yaml` Blueprint. Set `DATABASE_URL`, `GEMINI_API_KEY`, `CORS_ORIGIN`, and `JWT_SECRET`.
-- **Frontend (Vercel)**: Import `frontend/` as a Vercel project and set `NEXT_PUBLIC_API_URL` to your deployed Render backend URL.
-
+- **Database**: PostgreSQL on **Supabase** (`backend/prisma/schema.prisma`)
+- **Backend & MCP Server**: **Render** via [render.yaml](./render.yaml)
+- **Frontend**: **Vercel** (`frontend/` root directory, `NEXT_PUBLIC_API_URL` pointing to Render)
