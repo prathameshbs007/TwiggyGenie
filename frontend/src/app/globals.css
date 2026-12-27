@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --accent: #f97316;
+  --accent-dark: #ea580c;
+  --text: #1c1917;
+  --muted: #78716c;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+

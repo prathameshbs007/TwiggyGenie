@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Database & local files
+*.db
+*.db-journal
+prisma/*.db
+data/twiggy_genie_v1.zip
+
+# Logs & reports
+*.log
+npm-debug.log*
+eval/results/*.tmp
+

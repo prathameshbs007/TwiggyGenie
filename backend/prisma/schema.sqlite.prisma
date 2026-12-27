@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  address       String   @default("")
+  city          String   @default("Bengaluru")
+  lat           Float?
+  lng           Float?
+  diet          String   @default("veg")
+  allergens     Json     @default("[]")
+  defaultBudget Int      @default(500) @map("default_budget")
+  isEvalUser    Boolean  @default(false) @map("is_eval_user")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  carts         Cart[]
+  orders        Order[]
+  confirmations OrderConfirmation[]
+  conversations Conversation[]
+
+  @@map("users")
+}
+
+model Restaurant {
+  id            String  @id
+  name          String
+  description   String
+  cuisine       String
+  location      String  @default("")
+  city          String
+  lat           Float
+  lng           Float
+  rating        Float
+  openingStatus Boolean @default(true) @map("opening_status")
+  openingHours  String  @map("opening_hours")
+  priceBand     Int     @default(2) @map("price_band")
+
+  dishes Dish[]
+  carts  Cart[]
+  orders Order[]
+
+  @@index([city])
+  @@index([cuisine])
+  @@index([openingStatus])
+  @@map("restaurants")
+}
+
+model Dish {
+  id           String  @id
+  restaurantId String  @map("restaurant_id")
+  name         String
+  description  String  @default("")
+  price        Int
+  vegType      String  @map("veg_type")
+  isVeg        Boolean @map("is_veg")
+  isJain       Boolean @map("is_jain")
+  spiceLevel   Int     @map("spice_level")
+  allergens    Json    @default("[]")
+  prepTime     Int     @map("prep_time")
+  rating       Float
+  availability Boolean @default(true)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@index([isVeg])
+  @@index([isJain])
+  @@index([price])
+  @@map("dishes")
+}
+
+model Cart {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  restaurantId String?  @map("restaurant_id")
+  status       String   @default("ACTIVE")
+  items        Json     @default("[]")
+  subtotal     Int      @default(0)
+  deliveryFee  Int      @default(0) @map("delivery_fee")
+  total        Int      @default(0)
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@map("carts")
+}
+
+model Order {
+  id                String   @id @default(cuid())
+  userId            String   @map("user_id")
+  restaurantId      String   @map("restaurant_id")
+  restaurantName    String   @map("restaurant_name")
+  status            String   @default("PLACED")
+  items             Json
+  subtotal          Int
+  deliveryFee       Int      @map("delivery_fee")
+  total             Int
+  deliveryAddress   String   @map("delivery_address")
+  estimatedDelivery DateTime @map("estimated_delivery")
+  etaMinutes        Int      @map("eta_minutes")
+  statusHistory     Json     @default("[]") @map("status_history")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderConfirmation {
+  id           String    @id
+  userId       String    @map("user_id")
+  restaurantId String    @map("restaurant_id")
+  cartSnapshot Json      @map("cart_snapshot")
+  snapshotHash String    @map("snapshot_hash")
+  total        Int
+  expiresAt    DateTime  @map("expires_at")
+  usedAt       DateTime? @map("used_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("order_confirmations")
+}
+
+model Conversation {
+  id                    String   @id @default(cuid())
+  userId                String   @map("user_id")
+  title                 String   @default("New Order")
+  selectedRestaurant    String?  @map("selected_restaurant")
+  pendingConfirmationId String?  @map("pending_confirmation_id")
+  constraints           String   @default("{}")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String   @map("conversation_id")
+  role           String
+  content        String
+  toolCalls      Json?    @map("tool_calls")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@map("messages")
+}
+
