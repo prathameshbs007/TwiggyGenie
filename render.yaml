@@ -5,7 +5,7 @@ services:
     plan: free
     rootDir: backend
     buildCommand: npm install --include=dev && npx prisma generate && npm run build
-    startCommand: npx prisma db push && npm run db:seed && npm start
+    startCommand: npm run db:seed && npm start
     envVars:
       - key: NODE_ENV
         value: production
