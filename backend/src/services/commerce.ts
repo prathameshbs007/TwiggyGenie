@@ -718,12 +718,29 @@ export async function placeOrder(
 }
 
 export async function trackOrder(user: AuthUser, orderId: string) {
-  const order = await prisma.order.findUnique({ where: { id: orderId } });
+  let order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) {
     throw new CommerceError(`Order ${orderId} not found`, 404, 'ORDER_NOT_FOUND');
   }
   if (order.userId !== user.id) {
     throw new CommerceError('Forbidden: you cannot access another user’s order', 403, 'FORBIDDEN');
+  }
+
+  // Serverless-friendly lifecycle progression: advance if >= 15s elapsed since last update
+  const transitions: Record<string, string> = {
+    PLACED: 'ACCEPTED',
+    ACCEPTED: 'PREPARING',
+    PREPARING: 'OUT_FOR_DELIVERY',
+    OUT_FOR_DELIVERY: 'DELIVERED',
+  };
+  const next = transitions[order.status];
+  if (next && Date.now() - order.updatedAt.getTime() >= 15000) {
+    const history = parseJsonArray<{ status: string; timestamp: string }>(order.statusHistory);
+    history.push({ status: next, timestamp: new Date().toISOString() });
+    order = await prisma.order.update({
+      where: { id: order.id },
+      data: { status: next, statusHistory: history as unknown as object },
+    });
   }
 
   return {
