@@ -113,7 +113,20 @@ export async function searchRestaurants(user: AuthUser, params: SearchRestaurant
   const cuisineFilter = params.cuisine?.trim().toLowerCase();
   const queryFilter = params.query?.trim().toLowerCase();
 
-  const results = [];
+  const results: Array<{
+    id: string;
+    name: string;
+    city: string;
+    cuisine: string;
+    description: string;
+    rating: number;
+    openingHours: string;
+    isOpen: boolean;
+    priceBand: number;
+    estimatedEtaMinutes: number;
+    matchingDishCount: number;
+    minDishPrice: number;
+  }> = [];
   for (const r of restaurants) {
     if (cuisineFilter && !r.cuisine.toLowerCase().includes(cuisineFilter)) {
       continue;
@@ -503,7 +516,14 @@ async function validateCartForCheckout(user: AuthUser, cart: { restaurantId: str
   }
 
   const dishIds = items.map((i) => i.dishId);
-  const dbDishes = await prisma.dish.findMany({ where: { id: { in: dishIds } } });
+  const dbDishes: Array<{
+    id: string;
+    name: string;
+    availability: boolean;
+    vegType: string;
+    isJain: boolean;
+    allergens: unknown;
+  }> = await prisma.dish.findMany({ where: { id: { in: dishIds } } });
   const dishMap = new Map(dbDishes.map((d) => [d.id, d]));
 
   for (const item of items) {
